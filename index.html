@@ -16,7 +16,7 @@
 <section class="hero"><div class="hero-copy"><div class="eyebrow">Your data, made understandable</div><h1>Find the story <span>inside your data.</span></h1><p>A focused workspace for exploratory data analysis. Upload a CSV, understand its quality, uncover distributions and relationships, and export a concise report — all in your browser.</p></div><div class="hero-art"><svg class="art-svg" viewBox="0 0 420 220" fill="none"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#5eead4"/><stop offset="1" stop-color="#7aa7ff"/></linearGradient></defs><path d="M22 188H398M22 140H398M22 92H398M22 44H398" stroke="#344966" stroke-dasharray="4 7"/><path d="M28 174C65 158 74 165 105 130S154 150 188 105 235 119 267 75 327 94 390 27" stroke="url(#g)" stroke-width="4" stroke-linecap="round"/><path d="M28 174C65 158 74 165 105 130S154 150 188 105 235 119 267 75 327 94 390 27V188H28Z" fill="url(#g)" opacity=".09"/><g fill="#5eead4" stroke="#12213a" stroke-width="4"><circle cx="105" cy="130" r="7"/><circle cx="188" cy="105" r="7"/><circle cx="267" cy="75" r="7"/><circle cx="390" cy="27" r="7"/></g><rect x="42" y="15" width="102" height="31" rx="8" fill="#1a2d47" stroke="#36516d"/><text x="93" y="35" fill="#b8cce4" font-size="11" text-anchor="middle">DATA SIGNAL</text></svg></div></section>
 <div class="toolbar"><h2>Analysis workspace</h2><div class="actions"><button class="btn" id="resetBtn">Reset workspace</button><button class="btn primary" id="reportBtn" disabled>↓ Export analysis report</button></div></div>
 <div class="workspace"><aside class="sidebar">
-<div class="panel"><h3>01 / Import dataset</h3><div class="drop" id="drop"><div class="drop-icon">⇧</div><b>Drop your CSV here</b><p>or browse files · CSV and Excel · up to 25 MB<br>Data stays in this browser session.</p><label class="btn" for="file">Choose file</label><input id="file" type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"></div><div class="field"><label>Dataset</label><select id="dataset"><option value="">No dataset loaded</option></select></div><div id="loadStatus" class="notice hidden"></div></div>
+<div class="panel"><h3>01 / Import dataset</h3><div class="drop" id="drop"><div class="drop-icon">⇧</div><b>Drop a dataset here</b><p>or browse files · CSV and Excel · up to 25 MB<br>Data stays in this browser session.</p><button class="btn" type="button" id="chooseFileBtn">Choose file</button><input id="file" type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"></div><div class="field"><label>Dataset</label><select id="dataset"><option value="">No dataset loaded</option></select></div><div id="loadStatus" class="notice hidden"></div></div>
 <div class="panel"><h3>02 / Explore columns</h3><div class="field"><label>Column for distribution</label><select id="distCol" disabled><option>Load a dataset first</option></select></div><div class="field"><label>X axis</label><select id="xCol" disabled><option>Load a dataset first</option></select></div><div class="field"><label>Y axis</label><select id="yCol" disabled><option>Load a dataset first</option></select></div><div class="field"><label>Relationship view</label><select id="relation"><option value="scatter">Scatter plot</option><option value="box">Box plot by X</option></select></div><div class="checkrow"><span>Include missing values in summary</span><input id="includeMissing" type="checkbox" checked></div></div>
 <div class="panel"><h3>03 / Dataset snapshot</h3><div id="snapshot" class="quality-list"><div class="quality-item"><span>Rows</span><b>—</b></div><div class="quality-item"><span>Columns</span><b>—</b></div><div class="quality-item"><span>Missing cells</span><b>—</b></div></div></div>
 </aside>
@@ -43,64 +43,84 @@ function quant(a,q){if(!a.length)return NaN;let b=[...a].sort((x,y)=>x-y),p=(b.l
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function analyze(){meta=headers.map(h=>{let vals=rows.map(r=>r[h]),present=vals.filter(v=>v!==''&&v!==null&&v!==undefined),nums=present.filter(num).map(Number),uniq=new Set(present.map(String)).size;return{name:h,type:present.length&&nums.length/present.length>.85?'Numeric':present.length&&present.every(v=>!num(v)&&!isNaN(Date.parse(v))&&String(v).length>6)?'Date':'Categorical',missing:rows.length-present.length,unique:uniq,values:present,numbers:nums,mean:avg(nums),median:median(nums),min:nums.length?Math.min(...nums):null,max:nums.length?Math.max(...nums):null}})}
 function setOptions(id,opts){$(id).innerHTML=opts.map((o,i)=>'<option value="'+esc(o.value)+'">'+esc(o.label)+'</option>').join('')}
-function loadData(h,r,name){headers=h;rows=r.filter(x=>x&&h.some(k=>String(x[k]??'').trim()!=='' )).map(x=>Object.fromEntries(h.map(k=>[k,String(x[k]??'').trim()])));if(!rows.length||!headers.length){notify('This CSV does not contain any usable records.');return}analyze();$('dataset').innerHTML='<option>'+esc(name)+'</option>';let numeric=meta.filter(m=>m.type==='Numeric'),all=meta.map(m=>({value:m.name,label:m.name+' · '+m.type}));['distCol','xCol','yCol'].forEach((id,i)=>{let choices=i===0?all:numeric.length?numeric.map(m=>({value:m.name,label:m.name})):all;setOptions(id,choices);$(id).disabled=false});if(numeric.length>1){$('xCol').value=numeric[0].name;$('yCol').value=numeric[1].name}$('distCol').value=(numeric[0]||meta[0]).name;$('empty').classList.add('hidden');$('dashboard').classList.remove('hidden');$('reportBtn').disabled=false;page=0;renderAll();notify('Loaded '+rows.length.toLocaleString()+' rows and '+headers.length+' columns.')}
+function loadData(h,r,name){h=h.map((v,i)=>String(v??'').trim()||('Column '+(i+1)));const used={};h=h.map((v)=>{used[v]=(used[v]||0)+1;return used[v]>1?v+' ('+used[v]+')':v});headers=h;rows=r.filter(x=>x&&h.some(k=>String(x[k]??'').trim()!=='' )).map(x=>Object.fromEntries(h.map(k=>[k,String(x[k]??'').trim()])));if(!rows.length||!headers.length){notify('This CSV does not contain any usable records.');return}analyze();$('dataset').innerHTML='<option>'+esc(name)+'</option>';let numeric=meta.filter(m=>m.type==='Numeric'),all=meta.map(m=>({value:m.name,label:m.name+' · '+m.type}));['distCol','xCol','yCol'].forEach((id,i)=>{let choices=i===0?all:numeric.length?numeric.map(m=>({value:m.name,label:m.name})):all;setOptions(id,choices);$(id).disabled=false});if(numeric.length>1){$('xCol').value=numeric[0].name;$('yCol').value=numeric[1].name}$('distCol').value=(numeric[0]||meta[0]).name;$('empty').classList.add('hidden');$('dashboard').classList.remove('hidden');$('reportBtn').disabled=false;page=0;renderAll();notify('Loaded '+rows.length.toLocaleString()+' rows and '+headers.length+' columns.')}
 function sampleData(){let h=sample[0],r=sample.slice(1).map(a=>Object.fromEntries(h.map((k,i)=>[k,String(a[i])])));loadData(h,r,'Marketing performance sample · 23 rows')}
 $('sampleBtn').onclick=sampleData;$('emptySample').onclick=sampleData;
+
+// Robust CSV parser: handles quoted fields, escaped quotes, CRLF/LF, and commas inside quotes.
+function parseCSVText(text){
+ const input=String(text||'').replace(/^\\uFEFF/,'');
+ const records=[];let row=[],field='',quoted=false;
+ for(let i=0;i<input.length;i++){
+  const ch=input[i],next=input[i+1];
+  if(ch==='"'){
+   if(quoted&&next==='"'){field+='"';i++;}
+   else quoted=!quoted;
+  }else if(ch===','&&!quoted){row.push(field);field='';}
+  else if((ch==='\\n'||ch==='\\r')&&!quoted){
+   if(ch==='\\r'&&next==='\\n')i++;
+   row.push(field);field='';
+   if(row.some(v=>String(v).trim()!==''))records.push(row);
+   row=[];
+  }else field+=ch;
+ }
+ row.push(field);if(row.some(v=>String(v).trim()!==''))records.push(row);
+ if(!records.length)return {headers:[],data:[]};
+ const headers=records[0].map((v,i)=>String(v??'').trim()||('Column '+(i+1)));
+ const data=records.slice(1).map(cells=>Object.fromEntries(headers.map((h,i)=>[h,String(cells[i]??'').trim()])));
+ return {headers,data};
+}
 function processUpload(file){
  if(!file)return;
  const ext=(file.name.split('.').pop()||'').toLowerCase();
- if(!['csv','xlsx','xls'].includes(ext)){notify('Unsupported file type. Please upload a .csv, .xlsx, or .xls file.');return}
- if(file.size>25*1024*1024){notify('File is larger than 25 MB.');return}
- notify('Reading '+file.name+'…');
- const finish=(headers,data)=>{
-   if(!headers||!headers.length){notify('No column headers were found. Check that the first row contains column names.');return}
-   if(!data||!data.length){notify('The file was read, but it contains no data rows.');return}
-   loadData(headers,data,file.name);
+ if(!['csv','xlsx','xls'].includes(ext)){notify('Unsupported file type. Choose a CSV or Excel file (.csv, .xlsx, .xls).');return;}
+ if(file.size>25*1024*1024){notify('This file is larger than 25 MB. Choose a smaller file.');return;}
+ if(file.size===0){notify('This file is empty. Choose a file containing data.');return;}
+ notify('⏳ Reading '+file.name+'…');
+ const finish=(h,data)=>{
+  if(!h||!h.length){notify('No headers found. Make sure the first row contains column names.');return;}
+  const normalized=h.map((v,i)=>String(v??'').trim()||('Column '+(i+1)));
+  const cleaned=(data||[]).map(r=>Object.fromEntries(normalized.map(k=>[k,String(r[k]??'').trim()]))).filter(r=>normalized.some(k=>r[k]!==''));
+  if(!cleaned.length){notify('The file was opened, but no data rows were found below the header row.');return;}
+  loadData(normalized,cleaned,file.name);
  };
+ const fail=e=>notify('Upload failed: '+(e&&e.message?e.message:'The file could not be read. Try another CSV or Excel file.'));
  try{
-   if(ext==='csv'){
-     if(window.Papa){
-       Papa.parse(file,{header:true,skipEmptyLines:'greedy',dynamicTyping:false,complete:result=>{
-         if(result.errors&&result.errors.length)notify('CSV loaded with '+result.errors.length+' parsing warning(s).');
-         finish(result.meta&&result.meta.fields,result.data);
-       },error:error=>notify('Could not read this CSV: '+(error.message||'Unknown parsing error'))});
-     }else{
-       const reader=new FileReader();
-       reader.onerror=()=>notify('Could not read this file. Try saving it again as UTF-8 CSV.');
-       reader.onload=()=>{
-         try{
-           const lines=String(reader.result||'').replace(/^\\uFEFF/,'').split(/\\r?\\n/).filter(line=>line.trim());
-           if(lines.length<2){notify('This CSV appears to be empty or has no data rows.');return}
-           const parseLine=line=>{let out=[],value='',quoted=false;for(let i=0;i<line.length;i++){const ch=line[i];if(ch==='"'&&quoted&&line[i+1]==='"'){value+='"';i++}else if(ch==='"'){quoted=!quoted}else if(ch===','&&!quoted){out.push(value);value=''}else value+=ch}out.push(value);return out};
-           const h=parseLine(lines[0]).map(v=>v.trim()),data=lines.slice(1).map(line=>{const cells=parseLine(line);return Object.fromEntries(h.map((key,i)=>[key,cells[i]??'']))});
-           finish(h,data);
-         }catch(error){notify('Could not parse this CSV: '+error.message)}
-       };
-       reader.readAsText(file);
-     }
-   }else{
-     if(!window.XLSX){notify('The Excel reader could not load. Check your internet connection, refresh the page, and try again.');return}
-     const reader=new FileReader();
-     reader.onerror=()=>notify('Could not read this Excel file. Try opening it in Excel and saving it again.');
-     reader.onload=()=>{
-       try{
-         const workbook=XLSX.read(reader.result,{type:'array'});
-         const firstSheet=workbook.SheetNames[0];
-         if(!firstSheet){notify('This Excel workbook has no worksheets.');return}
-         const sheet=workbook.Sheets[firstSheet];
-         const matrix=XLSX.utils.sheet_to_json(sheet,{header:1,defval:'',raw:false});
-         if(!matrix.length){notify('The first worksheet is empty.');return}
-         const headers=matrix[0].map((v,i)=>String(v??'').trim()||('Column '+(i+1)));
-         const data=matrix.slice(1).filter(row=>row.some(v=>String(v??'').trim()!=='')).map(row=>Object.fromEntries(headers.map((key,i)=>[key,String(row[i]??'')])));
-         finish(headers,data);
-       }catch(error){notify('Could not parse this Excel file: '+error.message)}
-     };
-     reader.readAsArrayBuffer(file);
-   }
- }catch(error){notify('Upload failed: '+error.message)}
+  const reader=new FileReader();
+  reader.onerror=()=>fail(new Error('The browser could not read this file.'));
+  if(ext==='csv'){
+   reader.onload=()=>{
+    try{
+     const parsed=parseCSVText(reader.result);
+     finish(parsed.headers,parsed.data);
+    }catch(e){fail(e);}
+   };
+   reader.readAsText(file);
+  }else{
+   if(!window.XLSX){fail(new Error('Excel support did not load. Check your internet connection and refresh the page, or save the workbook as CSV.'));return;}
+   reader.onload=()=>{
+    try{
+     const wb=XLSX.read(reader.result,{type:'array',cellDates:true});
+     const first=wb.SheetNames[0];if(!first)throw new Error('No worksheets were found.');
+     const matrix=XLSX.utils.sheet_to_json(wb.Sheets[first],{header:1,defval:'',raw:false});
+     if(!matrix.length)throw new Error('The first worksheet is empty.');
+     const headers=matrix[0].map((v,i)=>String(v??'').trim()||('Column '+(i+1)));
+     const data=matrix.slice(1).map(row=>Object.fromEntries(headers.map((h,i)=>[h,String(row[i]??'').trim()])));
+     finish(headers,data);
+    }catch(e){fail(e);}
+   };
+   reader.readAsArrayBuffer(file);
+  }
+ }catch(e){fail(e);}
 }
-$('file').onchange=e=>{processUpload(e.target.files&&e.target.files[0]);e.target.value=''};
-const drop=$('drop');['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('drag')}));['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('drag')}));drop.addEventListener('drop',e=>{const f=e.dataTransfer.files&&e.dataTransfer.files[0];processUpload(f)});
+$('chooseFileBtn').addEventListener('click',()=> $('file').click());
+$('file').addEventListener('change',e=>{const file=e.target.files&&e.target.files[0];if(file)processUpload(file);e.target.value='';});
+const drop=$('drop');
+['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();drop.classList.add('drag');}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();drop.classList.remove('drag');}));
+drop.addEventListener('drop',e=>{const file=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(file)processUpload(file);});
+window.addEventListener('error',e=>{if(e.message)notify('App error: '+e.message);});
+window.addEventListener('unhandledrejection',e=>{const reason=e.reason;notify('App error: '+(reason&&reason.message?reason.message:String(reason||'Unknown error')));});
 function plot(id,data,layout={}){if(!window.Plotly){$(id).innerHTML='<div class="notice">Charts require an internet connection to load the chart library.</div>';return}Plotly.react(id,data,{paper_bgcolor:'rgba(0,0,0,0)',plot_bgcolor:'rgba(0,0,0,0)',font:{color:'#a9bbd6',family:'DM Sans'},margin:{l:48,r:18,t:14,b:45},xaxis:{gridcolor:'#24334e',zerolinecolor:'#344966'},yaxis:{gridcolor:'#24334e',zerolinecolor:'#344966'},legend:{orientation:'h',y:-.2},...layout},{responsive:true,displayModeBar:false})}
 function renderAll(){let missing=meta.reduce((s,m)=>s+m.missing,0),numeric=meta.filter(m=>m.type==='Numeric').length,categorical=meta.length-numeric;let dup=rows.length-new Set(rows.map(r=>headers.map(h=>r[h]).join('|'))).size;$('metrics').innerHTML=[['Records',fmt(rows.length),'Rows in dataset'],['Features',fmt(headers.length),numeric+' numeric · '+categorical+' categorical'],['Missing cells',fmt(missing),rows.length*headers.length?((missing/(rows.length*headers.length))*100).toFixed(1)+'% of all cells':'—'],['Duplicate rows',fmt(dup),'Exact row matches']].map(x=>'<div class="metric"><span>'+x[0]+'</span><strong>'+x[1]+'</strong><small>'+x[2]+'</small></div>').join('');$('snapshot').innerHTML=[['Rows',fmt(rows.length)],['Columns',fmt(headers.length)],['Numeric columns',numeric],['Missing cells',missing],['Duplicate rows',dup]].map(x=>'<div class="quality-item"><span>'+x[0]+'</span><b>'+x[1]+'</b></div>').join('');
 plot('typesChart',[{type:'pie',labels:['Numeric','Categorical / date'],values:[numeric,categorical],hole:.62,textinfo:'label+percent',marker:{colors:[palette[0],palette[2]]}}],{showlegend:false});
