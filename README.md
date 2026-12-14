@@ -1,5 +1,7 @@
 # EDA Insights Studio
 
+![EDA Insights Studio banner](assets/eda-insights-banner.svg)
+
 An interactive, browser-based Exploratory Data Analysis workspace. Import a CSV and quickly inspect its structure, data quality, distributions, and relationships.
 
 ## Live application
